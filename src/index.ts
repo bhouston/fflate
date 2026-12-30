@@ -25,6 +25,12 @@ const fdeb = new u8([0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8,
 const clim = new u8([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
 
 // store a code with the value of its extra bits
+/**
+ * @numeric int
+ * @requires 0 <= x && x <= 8191 && 0 <= i && i <= 31
+ * @ensures code: (result & 31) === i
+ * @ensures extraBits: result >> 5 === x && result < 262144
+ */
 const xcod = (x: number, i: number) => (x << 5) | i;
 
 // get base, reverse index map from extra bits
@@ -51,6 +57,13 @@ const { b: fd, r: revfd } = freb(fdeb, 0);
 // map of value to reverse (assuming 16 bits)
 const rev = new u16(32768);
 // reverse the low 15 bits
+/**
+ * @numeric int
+ * @requires 0 <= i && i <= 32767
+ * @ensures reversed: (result & 1) === i >> 14 && ((result >> 7) & 1) === ((i >> 7) & 1) && result >> 14 === (i & 1)
+ * @ensures nextBits: ((result >> 1) & 1) === ((i >> 13) & 1) && ((result >> 13) & 1) === ((i >> 1) & 1) && ((result >> 4) & 7) === ((i >> 10) & 1) + ((i >> 9) & 1) * 2 + ((i >> 8) & 1) * 4
+ * @ensures range: 0 <= result && result <= 32767
+ */
 const rev15 = (i: number) => {
   // reverse table algorithm from SO
   let x = ((i & 0xAAAA) >> 1) | ((i & 0x5555) << 1);
@@ -126,6 +139,12 @@ const flm = /*#__PURE__*/ hMap(flt, 9, 0), flrm = /*#__PURE__*/ hMap(flt, 9, 1);
 const fdm = /*#__PURE__*/ hMap(fdt, 5, 0), fdrm = /*#__PURE__*/ hMap(fdt, 5, 1);
 
 // find max of array
+/**
+ * @numeric int
+ * @requires a.length > 0
+ * @ensures largest: forall(0, a.length, (j) => a[j] <= result)
+ * @ensures member: exists(0, a.length, (j) => a[j] === result)
+ */
 const max = (a: Uint8Array) => {
   let m = a[0];
   for (let i = 1; i < a.length; ++i) {
@@ -135,18 +154,39 @@ const max = (a: Uint8Array) => {
 };
 
 // read d, starting at bit p and mask with m
+/**
+ * @numeric int
+ * @requires d.length <= 268435456 && 0 <= m && m <= 511
+ * @requires 0 <= p && p <= d.length * 8 - 16
+ * @ensures range: 0 <= result && result <= m
+ * @ensures onlyMaskBits: (result & ~m) === 0
+ * @ensures firstBit: (result & 1) === ((d[Math.trunc(p / 8) | 0] >> (p & 7)) & m & 1)
+ */
 const bits = (d: Uint8Array, p: number, m: number) => {
   const o = Math.trunc(p / 8) | 0;
   return ((d[o] | (d[o + 1] << 8)) >> (p & 7)) & m;
 }
 
 // read d, starting at bit p continuing for at least 16 bits
+/**
+ * @numeric int
+ * @requires d.length <= 268435456
+ * @requires 0 <= p && p <= d.length * 8 - 24
+ * @ensures range: 0 <= result && result <= 16777215
+ * @ensures firstBit: (result & 1) === ((d[Math.trunc(p / 8) | 0] >> (p & 7)) & 1)
+ */
 const bits16 = (d: Uint8Array, p: number) => {
   const o = Math.trunc(p / 8) | 0;
   return ((d[o] | (d[o + 1] << 8) | (d[o + 2] << 16)) >> (p & 7));
 }
 
 // get end of byte
+/**
+ * @numeric int
+ * @requires 0 <= p && p <= 2147483640
+ * @ensures enoughBytes: result * 8 >= p
+ * @ensures noExtraByte: result * 8 <= p + 7
+ */
 const shft = (p: number) => Math.trunc((p + 7) / 8) | 0;
 
 // typed array slice - allows garbage collector to free original reference,
@@ -500,9 +540,22 @@ const ln = (n: HuffNode, l: Uint16Array, d: number): number => {
 }
 
 // code for a run of 3 to 138 zero lengths
+/**
+ * @numeric int
+ * @requires 3 <= n && n <= 138
+ * @ensures code: (result & 31) === (n > 10 ? 18 : 17) && result >> 12 === (n > 10 ? 7 : 3)
+ * @ensures length: ((result >> 5) & 127) + (n > 10 ? 11 : 3) === n
+ * @ensures fits: ((result >> 5) & 127) < 1 << (result >> 12)
+ */
 const zrun = (n: number) => n > 10 ? ((n - 11) << 5) | 28690 : ((n - 3) << 5) | 12305;
 
 // code for 3 to 6 repeats of the previous length
+/**
+ * @numeric int
+ * @requires 3 <= n && n <= 6
+ * @ensures code: (result & 31) === 16 && result >> 12 === 2
+ * @ensures length: ((result >> 5) & 127) + 3 === n
+ */
 const lrun = (n: number) => ((n - 3) << 5) | 8208;
 
 // length codes generation
@@ -538,8 +591,19 @@ const lc = (c: Uint8Array) => {
 }
 
 // calculate the length of output from tree, code lengths
+/**
+ * @numeric int
+ * @requires cl.length <= cf.length && cl.length <= 288
+ * @ensures eachSymbol: forall(0, cl.length, (j) => result >= cf[j] * cl[j])
+ */
 const clen = (cf: Uint16Array, cl: Uint8Array) => {
   let l = 0;
+  /**
+   * @invariant 0 <= l && l <= i * 16711425
+   * @invariant i <= cl.length
+   * @invariant forall(0, i, (j) => l >= cf[j] * cl[j])
+   * @decreases cl.length - i
+   */
   for (let i = 0; i < cl.length; ++i) l += cf[i] * cl[i];
   return l;
 }
@@ -641,19 +705,50 @@ type DeflateState = {
 };
 
 // max size of the compressed data: 5 extra bytes per block, at least 7000 bytes per block
+/**
+ * @numeric int
+ * @requires 0 <= s && s <= 4294967295 && 0 <= pre && pre <= 65600 && 0 <= post && post <= 8
+ * @ensures blocks: (result - pre - post - s - 5) * 7000 >= 5 * s
+ */
 const dfsz = (s: number, pre: number, post: number) => pre + s + 5 * (1 + Math.ceil(s / 7000)) + post;
 
 // hash shift for each byte
+/**
+ * @numeric int
+ * @requires 12 <= plvl && plvl <= 24
+ * @ensures coversTable: 3 * result >= plvl
+ * @ensures thirdByteCounts: 2 * result < plvl
+ */
 const hshf = (plvl: number) => Math.ceil(plvl / 3);
 
 // distance between two indices mod 32768
+/**
+ * @numeric int
+ * @requires 0 <= a && a <= 32767 && 0 <= b && b <= 32767
+ * @ensures distance: (b + result) % 32768 === a
+ * @ensures range: 0 <= result && result <= 32767
+ */
 const mdst = (a: number, b: number) => a - b & 32767;
 
 // whether to end the block: too many matches or symbols, unless the last chunk still fits
+/**
+ * @numeric int
+ * @requires 0 <= lc && lc <= 25000 && 0 <= li && li <= 25000 && 0 <= rem && rem <= 4294967295 && (lst === 0 || lst === 1)
+ * @requires li <= 24577 || li + rem <= 25000
+ * @ensures roomForSymbols: result || li <= 24576 || li + rem <= 25000
+ * @ensures noSmallBlock: !result || lc + li > 7000
+ */
 const bend = (lc: number, li: number, rem: number, lst: number) => (lc > 7000 || li > 24576) && (rem > 423 || !lst);
 
 // store both dist and len data in one int32
 // Make sure this is recognized as a len/dist with 28th bit (2^28)
+/**
+ * @numeric int
+ * @requires 0 <= l && l <= 1023 && 0 <= d && d <= 262143
+ * @ensures match: result > 255
+ * @ensures length: ((result >> 18) & 31) === (l & 31) && ((result >> 23) & 31) === l >> 5
+ * @ensures distance: (result & 31) === (d & 31) && ((result >> 5) & 8191) === d >> 5
+ */
 const ldsy = (l: number, d: number) => 268435456 | (l << 18) | d;
 
 // compresses data into a raw DEFLATE buffer
@@ -783,6 +878,11 @@ type CRCV = {
 };
 
 // CRC32 of one more bit
+/**
+ * @numeric int
+ * @requires -2147483648 <= c && c <= 2147483647
+ * @ensures reversible: (result < 0 ? ((result ^ -306674912) << 1) | 1 : result << 1) === c
+ */
 const crcs = (c: number) => (c & 1 ? -306674912 : 0) ^ (c >>> 1);
 
 // CRC32 table
@@ -811,9 +911,21 @@ const crc = (): CRCV => {
 }
 
 // partial reduction mod 65521
+/**
+ * @numeric int
+ * @requires 0 <= n && n <= 2147483647
+ * @ensures sameRemainder: (n - result) % 65521 === 0
+ * @ensures small: 0 <= result && result <= 557040 && (n > 750000 || result <= 65715)
+ */
 const adlm = (n: number) => (n & 65535) + 15 * (n >> 16);
 
 // Adler32 value, in the byte order for wbytes
+/**
+ * @numeric int
+ * @requires 0 <= a && a < 65521 && 0 <= b && b < 65521
+ * @ensures sumBytes: ((result >>> 24) & 255) === (a & 255) && ((result >>> 16) & 255) === a >> 8
+ * @ensures secondSumBytes: ((result >>> 8) & 255) === (b & 255) && (result & 255) === b >> 8
+ */
 const adlv = (a: number, b: number) => (a & 255) << 24 | (a & 0xFF00) << 8 | (b & 255) << 8 | (b >> 8);
 
 // Adler32
@@ -1039,6 +1151,12 @@ export interface AsyncTerminable {
 }
 
 // log2 of the hash table size
+/**
+ * @requires mem === undefined || Number.isInteger(mem) && 0 <= mem && mem <= 12
+ * @requires Number.isInteger(len) && 0 <= len
+ * @ensures range: 12 <= result && result <= 24 && Number.isInteger(result)
+ * @ensures option: mem === undefined || result === 12 + mem
+ */
 const hlog = (mem: number | undefined, len: number, lst: number) => mem == null ? (lst ? Math.ceil(Math.max(8, Math.min(13, Math.log(len))) * 1.5) : 20) : (12 + mem);
 
 // deflate with opts
@@ -1204,12 +1322,28 @@ const astrmify = <T>(fns: (() => unknown[])[], strm: Astrm, opts: T | 0, mkstrm:
 }
 
 // read 2 bytes
+/**
+ * @numeric int
+ * @requires 0 <= b && b <= d.length - 2
+ * @ensures littleEndian: result === d[b] + d[b + 1] * 256
+ */
 const b2 = (d: Uint8Array, b: number) => d[b] | (d[b + 1] << 8);
 
 // read 4 bytes
+/**
+ * @numeric int
+ * @requires 0 <= b && b <= d.length - 4
+ * @ensures littleEndian: result === d[b] + d[b + 1] * 256 + d[b + 2] * 65536 + d[b + 3] * 16777216
+ */
 const b4 = (d: Uint8Array, b: number) => (d[b] | (d[b + 1] << 8) | (d[b + 2] << 16) | (d[b + 3] << 24)) >>> 0;
 
 // join two 32-bit halves
+/**
+ * @numeric int
+ * @requires 0 <= lo && lo <= 4294967295 && 0 <= hi && hi <= 2097151
+ * @ensures lowHalf: result % 4294967296 === lo
+ * @ensures order: result >= hi * 4294967296
+ */
 const u64 = (lo: number, hi: number) => lo + (hi * 4294967296);
 
 // read 8 bytes
@@ -1226,12 +1360,29 @@ const wbytes8 = (d: Uint8Array, b: number, v: number) => {
 }
 
 // gzip extra flags for the compression level
+/**
+ * @ensures best: (result === 2) === (lvl === 9)
+ * @ensures fastest: implies(lvl === 1, result === 4)
+ * @ensures defaultLevel: implies(lvl === undefined || lvl === 6, result === 0)
+ */
 const gzxf = (lvl: number | undefined) => lvl !== undefined && lvl < 2 ? 4 : lvl == 9 ? 2 : 0;
 
 // gzip filename byte
+/**
+ * @numeric int
+ * @requires c === 0 || 0 < c && c <= 65535 && c % 256 !== 0
+ * @ensures onlyTheEndIsZero: (result === 0) === (c === 0)
+ * @ensures latin1: 0 <= result && result <= 255 && (c > 255 || result === c)
+ */
 const gznb = (c: number) => c & 255;
 
 // gzip time in seconds
+/**
+ * @numeric int
+ * @requires 0 <= ms && ms < 4294967296000
+ * @ensures wholeSeconds: result * 1000 <= ms && ms - result * 1000 < 1000
+ * @ensures fitsHeader: 0 <= result && result <= 4294967295
+ */
 const gzmt = (ms: number) => Math.floor(ms / 1000);
 
 // gzip header
@@ -1248,16 +1399,35 @@ const gzh = (c: Uint8Array, o: GzipOptions) => {
 // gzip footer: -8 to -4 = CRC, -4 to -0 is length
 
 // is gzip data
+/**
+ * @requires d.length >= 3
+ * @ensures magic: result === (d[0] === 31 && d[1] === 139 && d[2] === 8)
+ */
 const igz = (d: Uint8Array) => d[0] == 31 && d[1] == 139 && d[2] == 8;
 
 // gzip header end
+/**
+ * @numeric int
+ * @requires 12 <= d.length && d.length <= 4294967295
+ * @ensures fixedPart: result >= 10
+ * @ensures extraField: (d[3] & 4) === 0 || result >= 12 + (d[10] | d[11] << 8)
+ * @ensures namesEnd: (d[3] & 24) === 0 || result > d.length || d[result - (d[3] & 2) - 1] === 0
+ */
 const gzhe = (d: Uint8Array) => {
   const flg = d[3];
   let st = 10;
   if (flg & 4) {
     const xl = d[10] | d[11] << 8;
+    /** @assert xl === d[10] + d[11] * 256 */
     st += xl + 2;
   }
+  /**
+   * @invariant 0 <= zs && zs <= 2
+   * @invariant 10 <= st && st + zs <= Math.max(d.length, 65547) + 2
+   * @invariant zs > 0 || (d[3] & 24) === 0 || st > d.length || d[st - 1] === 0
+   * @invariant (d[3] & 4) === 0 || st >= 12 + (d[10] | d[11] << 8)
+   * @decreases Math.max(0, d.length - st) * 3 + zs
+   */
   for (let zs = (flg >> 3 & 1) + (flg >> 4 & 1); zs > 0; ++st) {
     if (st >= d.length || !d[st]) --zs;
   }
@@ -1271,18 +1441,40 @@ const gzs = (d: Uint8Array) => {
 }
 
 // is the output too large for the compressed size? 258 bytes need at least 2 bits
+/**
+ * @numeric int
+ * @requires 0 <= su && su <= 4000000000000000 && 0 <= sc && sc <= 4000000000000
+ * @ensures possible: implies(su * 2 <= sc * 8 * 258, !result)
+ * @ensures impossible: implies(su > sc * 4 * 258, result)
+ */
 const dmax = (su: number, sc: number) => su > sc * 1032;
 
 // gzip length
+/**
+ * @numeric int
+ * @requires d.length >= 4
+ * @ensures lastBytes: result === d[d.length - 4] + d[d.length - 3] * 256 + d[d.length - 2] * 65536 + d[d.length - 1] * 16777216
+ */
 const gzl = (d: Uint8Array) => {
   const l = d.length;
   return (d[l - 4] | d[l - 3] << 8 | d[l - 2] << 16 | d[l - 1] << 24) >>> 0;
 }
 
 // gzip header length
+/**
+ * @ensures noName: implies(!o.filename, result === 10)
+ * @ensures nameAndEnd: !o.filename || result === 11 + o.filename.length
+ */
 const gzhl = (o: GzipOptions) => 10 + (o.filename ? o.filename.length + 1 : 0);
 
 // zlib header flags
+/**
+ * @numeric int
+ * @requires lv === undefined || 0 <= lv && lv <= 9
+ * @ensures check: (120 * 256 + result) % 31 === 0
+ * @ensures dictionary: (result & 32) === (dict ? 32 : 0)
+ * @ensures level: 0 <= result && result <= 255 && (lv !== undefined && lv !== 6 || result >> 6 === 2) && (lv !== 9 || result >> 6 === 3)
+ */
 const zlf = (lv: number | undefined, dict: boolean) => {
   const fl = lv === 0 ? 0 : lv !== undefined && lv < 6 ? 1 : lv === 9 ? 3 : 2;
   const f = (fl << 6) | (dict ? 32 : 0);
@@ -1300,9 +1492,21 @@ const zlh = (c: Uint8Array, o: ZlibOptions) => {
 }
 
 // is zlib data
+/**
+ * @numeric int
+ * @requires d.length >= 2
+ * @ensures method: !result || (d[0] & 15) === 8 && d[0] <= 120
+ * @ensures check: !result || ((d[0] << 8) | d[1]) % 31 === 0
+ * @ensures accepts: result || (d[0] & 15) !== 8 || d[0] > 120 || ((d[0] << 8) | d[1]) % 31 !== 0
+ */
 const izl = (d: Uint8Array) => (d[0] & 15) == 8 && (d[0] >> 4) < 8 && (d[0] << 8 | d[1]) % 31 == 0;
 
 // zlib header end
+/**
+ * @numeric int
+ * @requires 0 <= flg && flg <= 255
+ * @ensures dictionaryId: result === ((flg & 32) === 0 ? 2 : 6)
+ */
 const zlhe = (flg: number) => (flg >> 3 & 4) + 2;
 
 // zlib start
@@ -1322,6 +1526,13 @@ function StrmOpt<T, H>(opts?: T | H, cb?: H): T {
 }
 
 // new stream buffer size: a multiple of 32768 that leaves less than 32768 bytes of the data
+/**
+ * @numeric int
+ * @requires 0 <= len && len <= 2147483647
+ * @ensures aligned: (result & 32767) === 0
+ * @ensures nearlyAll: result === len - (len & 32767)
+ * @ensures restFits: len <= 163840 || 131072 <= result && result <= len
+ */
 const bfsz = (len: number) => len & -32768;
 
 /**
@@ -2684,12 +2895,30 @@ try {
 } catch(e) {}
 
 // number of UTF8 bytes that follow a first byte
+/**
+ * @numeric int
+ * @requires 0 <= c && c <= 255
+ * @ensures ascii: (result === 0) === (c < 128)
+ * @ensures firstByte: c < 192 || (result === 1) === (c < 224) && (result === 2) === (224 <= c && c < 240)
+ * @ensures range: 0 <= result && result <= 3
+ */
 const u8nx = (c: number) => (c > 127 ? 1 : 0) + (c > 223 ? 1 : 0) + (c > 239 ? 1 : 0);
 
 // code point of a surrogate pair
+/**
+ * @numeric int
+ * @requires 55296 <= hi && hi <= 56319 && 56320 <= lo && lo <= 57343
+ * @ensures codePoint: result === (hi - 55296) * 1024 + (lo - 56320) + 65536
+ * @ensures range: 65536 <= result && result <= 1114111
+ */
 const spcp = (hi: number, lo: number) => 65536 + ((hi & 1023) << 10) | (lo & 1023);
 
 // is the first half of a surrogate pair
+/**
+ * @numeric int
+ * @requires 0 <= c && c <= 65535
+ * @ensures range: result === (55296 <= c && c <= 56319)
+ */
 const hsr = (c: number) => (c & 0xfc00) == 0xd800;
 
 // decode UTF8
@@ -2853,11 +3082,27 @@ export function strFromU8(dat: Uint8Array, latin1?: boolean) {
 };
 
 // deflate bit flag
+/**
+ * @ensures range: 0 <= result && result <= 3
+ * @ensures best: (result === 1) === (l === 9)
+ * @ensures fastest: (result === 3) === (l === 1)
+ * @ensures defaultLevel: implies(l === undefined || l === 6, result === 0)
+ */
 const dbf = (l: number) => l == 1 ? 3 : l < 6 ? 2 : l == 9 ? 1 : 0;
 
 // skip local zip header
+/**
+ * @numeric int
+ * @requires d.length <= 4294967295 && 0 <= b && b <= d.length - 30
+ * @ensures afterHeader: result >= b + 30 && result <= b + 131100
+ * @ensures names: result - b - 30 === (d[b + 26] | (d[b + 27] << 8)) + (d[b + 28] | (d[b + 29] << 8))
+ */
 const slzh = (d: Uint8Array, b: number) => {
   const fnl = d[b + 26] | (d[b + 27] << 8), efl = d[b + 28] | (d[b + 29] << 8);
+  /**
+   * @assert fnl === d[b + 26] + d[b + 27] * 256
+   * @assert efl === d[b + 28] + d[b + 29] * 256
+   */
   return b + 30 + fnl + efl;
 }
 
@@ -2865,9 +3110,21 @@ const slzh = (d: Uint8Array, b: number) => {
 const dzs = (d: Uint8Array, u: number, c?: UnzipFilenameDecoder) => u ? strFromU8(d) : c ? c(d) : strFromU8(d, true);
 
 // zip date and time; y is the year since 1980, m starts at 1
+/**
+ * @numeric int
+ * @requires 0 <= y && y <= 127 && 1 <= m && m <= 12 && 1 <= d && d <= 31
+ * @requires 0 <= h && h <= 23 && 0 <= mi && mi <= 59 && 0 <= s && s <= 59
+ * @ensures date: result >>> 25 === y && ((result >> 21) & 15) === m && ((result >> 16) & 31) === d
+ * @ensures time: ((result >> 11) & 31) === h && ((result >> 5) & 63) === mi && s - (result & 31) * 2 >= 0 && s - (result & 31) * 2 <= 1
+ */
 const zdt = (y: number, m: number, d: number, h: number, mi: number, s: number) => (y << 25) | (m << 21) | (d << 16) | (h << 11) | (mi << 5) | (s >> 1);
 
 // year of a zip date
+/**
+ * @numeric int
+ * @requires 0 <= e && e <= 2147483647
+ * @ensures year: 1980 <= result && result <= 2107
+ */
 const zdy = (e: number) => (e >> 25) + 1980;
 
 // read zip date
@@ -2916,12 +3173,28 @@ const exfl = (ex?: ZHF['extra']) => {
 }
 
 // zip64 extra size
+/**
+ * @requires su >= 0 && sc >= 0 && lh >= -1
+ * @requires su !== 4294967295 && sc !== 4294967295 && lh !== 4294967295
+ * @ensures noMarker: result > 0 || su < 4294967295 && sc < 4294967295 && lh < 4294967295
+ * @ensures sizes: result === 0 || result === (lh < 0 ? 20 : 28)
+ */
 const z64es = (su: number, sc: number, lh: number) => Math.max(su, sc, lh) > 4294967295 ? lh < 0 ? 20 : 28 : 0;
 
 // zip general purpose flags; c = compressed size, or -1 if a data descriptor follows
+/**
+ * @numeric int
+ * @requires flag === undefined || 0 <= flag && flag <= 3
+ * @ensures level: ((result >> 1) & 3) === (flag ?? 0)
+ * @ensures descriptor: ((result & 8) === 8) === (c < 0)
+ */
 const zflg = (flag: number | undefined, c: number) => ((flag || 0) << 1) | (c < 0 ? 8 : 0);
 
 // is the year since 1980 out of range?
+/**
+ * @requires !Number.isNaN(y)
+ * @ensures accepted: result === !(0 <= y && y <= 119)
+ */
 const zdr = (y: number) => y < 0 || y > 119;
 
 // write zip header
@@ -2975,6 +3248,11 @@ const wzh = (d: Uint8Array, b: number, f: ZHF, fn: Uint8Array, u: boolean, c: nu
 }
 
 // zip footer length
+/**
+ * @requires c >= 0 && c !== 65535 && e >= 0 && e !== 4294967295
+ * @ensures noMarker: result === 98 || c < 65535 && e < 4294967295
+ * @ensures sizes: result === 22 || result === 98
+ */
 const zfl = (c: number, e: number) => (c > 65535 || e > 4294967295) ? 98 : 22;
 
 // write zip footer (end of central directory)
@@ -3266,6 +3544,12 @@ type ZipInternalFile = ZHF & ZIFE;
 // TODO: Better tree shaking
 
 // error for a zip that takes no more files: finishing or finished
+/**
+ * @numeric int
+ * @requires d === 2 || d === 3
+ * @ensures finished: (result === 4) === (d === 2)
+ * @ensures finishing: (result === 12) === (d === 3)
+ */
 const zerr = (d: number) => 4 + (d & 1) * 8;
 
 /**
@@ -3948,9 +4232,20 @@ export class Unzip {
 const mt = typeof queueMicrotask == 'function' ? queueMicrotask : typeof setTimeout == 'function' ? setTimeout : (fn: Function) => { fn(); };
 
 // stop the search for the zip footer? The comment has at most 65535 bytes
+/**
+ * @numeric int
+ * @requires 0 <= l && -30 <= e && e <= l
+ * @ensures longestComment: implies(e >= 0 && l - e - 22 <= 65535, !result)
+ * @ensures inside: result || e >= 0
+ */
 const zfs = (l: number, e: number) => e < 0 || l - e > 65558;
 
 // is a file outside of the zip? l = zip length, o = end of header, b = start of data, sc = compressed size
+/**
+ * @numeric int
+ * @requires 0 <= l && 0 <= o && 0 <= sc && sc <= 4503599627370496 && 0 <= b && b <= 4503599627370495
+ * @ensures inside: result === !(o <= l && b + sc <= l)
+ */
 const zfo = (l: number, o: number, b: number, sc: number) => o > l || b + sc > l;
 
 /**
