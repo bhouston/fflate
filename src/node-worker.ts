@@ -1,5 +1,5 @@
 // Mediocre shim
-let Worker: typeof import('worker_threads').Worker;
+let Worker!: typeof import('worker_threads').Worker;
 let isMarkedAsUntransferable: typeof import('worker_threads').isMarkedAsUntransferable;
 const workerAdd = ";var __w=require('worker_threads');__w.parentPort.on('message',function(m){onmessage({data:m})}),postMessage=function(m,t){__w.parentPort.postMessage(m,t)},close=process.exit;self=global";
 
@@ -10,10 +10,10 @@ try {
 export default Worker ? <T>(c: string, _: number, msg: unknown, cb: (err: Error, msg: T) => void) => {
   let done = false;
   const w = new Worker(c + workerAdd, { eval: true })
-    .on('error', e => cb(e as Error, null))
-    .on('message', m => cb(null, m))
+    .on('error', e => cb(e as Error, null as never))
+    .on('message', m => cb(null as never, m))
     .on('exit', c => {
-      if (c && !done) cb(new Error('exited with code ' + c), null);
+      if (c && !done) cb(new Error('exited with code ' + c), null as never);
     });
   w.postMessage(msg);
   w.postMessage = (msg, transfer) => {
