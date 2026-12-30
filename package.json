@@ -87,6 +87,8 @@
     "non-blocking"
   ],
   "scripts": {
+    "vsc": "vsc",
+    "verify": "vsc",
     "build": "npm run build:lib && npm run build:docs && npm run build:demo",
     "script": "node -r ts-node/register scripts/$SC.ts",
     "build:lib": "tsc && tsc --project tsconfig.esm.json && npm run build:rewrite && npm run build:umd",
@@ -98,6 +100,7 @@
     "prepack": "npm run build && npm run test"
   },
   "devDependencies": {
+    "verifyscript": "0.0.24",
     "@parcel/service-worker": "^2.9.3",
     "@types/node": "^25.8.0",
     "@types/pako": "*",
