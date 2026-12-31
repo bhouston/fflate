@@ -3198,7 +3198,7 @@ const zflg = (flag: number | undefined, c: number) => ((flag || 0) << 1) | (c < 
 const zdr = (y: number) => y < 0 || y > 119;
 
 // write zip header
-const wzh = (d: Uint8Array, b: number, f: ZHF, fn: Uint8Array, u: boolean, c: number, ce: number, co?: Uint8Array) => {
+const wzh = (d: Uint8Array, b: number, f: ZHF, fn: Uint8Array, u: boolean | '' | undefined, c: number, ce: number, co?: Uint8Array | '') => {
   const fl = fn.length, col = co && co.length;
   let ex = f.extra, su = f.size;
   if (ex && ex[1]) err(9);
@@ -3355,9 +3355,9 @@ type ZipDat = ZHF & {
   // filename
   f: Uint8Array;
   // comment
-  m?: Uint8Array;
+  m?: Uint8Array | '';
   // unicode
-  u: boolean;
+  u: boolean | '' | undefined;
   // offset
   o: number;
 };
@@ -3742,7 +3742,7 @@ export function zip(data: AsyncZippable, opts: AsyncZipOptions | FlateCallback, 
     const com = p.comment, m = com && strToU8(com), ms = m ? m.length : 0;
     let exl: number;
     const compression = p.level == 0 ? 0 : 8;
-    const cbl = (e: FlateError, d: Uint8Array) => {
+    const cbl = (e: FlateError | null, d: Uint8Array) => {
       if (e) {
         i = slft; // break early
         tAll();
