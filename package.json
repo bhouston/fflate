@@ -100,7 +100,7 @@
     "prepack": "npm run build && npm run test"
   },
   "devDependencies": {
-    "verifyscript": "0.0.24",
+    "verifyscript": "0.0.26",
     "@parcel/service-worker": "^2.9.3",
     "@types/node": "^25.8.0",
     "@types/pako": "*",
